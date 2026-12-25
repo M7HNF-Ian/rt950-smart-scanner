@@ -1,0 +1,22 @@
+{
+ "assets": [
+  {
+   "name": "BIG",
+   "type": "font",
+   "ttf": "../../sdk/fonts/BarlowSemiCondensed-SemiBold.ttf",
+   "height": 46,
+   "range": [
+    "0x2E-0x39"
+   ]
+  },
+  {
+   "name": "NAME",
+   "type": "font",
+   "ttf": "../../sdk/fonts/BarlowSemiCondensed-SemiBold.ttf",
+   "height": 32,
+   "range": [
+    "0x20-0x7E"
+   ]
+  }
+ ]
+}

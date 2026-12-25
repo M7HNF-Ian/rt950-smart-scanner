@@ -1,0 +1,190 @@
+[
+ {
+  "install": "build/smartscan.cpk"
+ },
+ {
+  "expect_pkg": {
+   "name": "Smart Scanner",
+   "entries": 1,
+   "kind": "app"
+  }
+ },
+ {
+  "run": "Smart Scanner",
+  "entry": 0,
+  "seconds": 2
+ },
+ {
+  "expect_running": true
+ },
+ {
+  "expect_log": "scan zone \\d+ '.*' \\d+ ch"
+ },
+ {
+  "screenshot": "build/shots/stopped.png"
+ },
+ {
+  "press": "VM"
+ },
+ {
+  "expect_log": "scan start"
+ },
+ {
+  "wait_log": "rate [0-9.]+ ch/s",
+  "timeout": 6
+ },
+ {
+  "screenshot": "build/shots/scanning.png"
+ },
+ {
+  "tool": "set_rf_signal",
+  "args": {
+   "chip": 1,
+   "on": true,
+   "dbm": -70,
+   "freq_mhz": 446.00625
+  }
+ },
+ {
+  "wait_log": "hit pos \\d+ 446\\.0062",
+  "timeout": 10
+ },
+ {
+  "wait": 1
+ },
+ {
+  "screenshot": "build/shots/hit.png"
+ },
+ {
+  "press": "MENU"
+ },
+ {
+  "expect_log": "hold"
+ },
+ {
+  "tool": "set_rf_signal",
+  "args": {
+   "chip": 1,
+   "on": false
+  }
+ },
+ {
+  "wait": 3
+ },
+ {
+  "expect_no_log": "hit pos"
+ },
+ {
+  "press": "MENU"
+ },
+ {
+  "expect_log": "resume"
+ },
+ {
+  "press": "HASH"
+ },
+ {
+  "expect_log": "skip"
+ },
+ {
+  "tool": "set_rf_signal",
+  "args": {
+   "chip": 0,
+   "on": true,
+   "dbm": -95,
+   "freq_mhz": 145.725
+  }
+ },
+ {
+  "wait_log": "hit pos \\d+ 145\\.725",
+  "timeout": 10
+ },
+ {
+  "wait": 1
+ },
+ {
+  "screenshot": "build/shots/two.png"
+ },
+ {
+  "tool": "set_rf_signal",
+  "args": {
+   "chip": 0,
+   "on": false
+  }
+ },
+ {
+  "wait": 2
+ },
+ {
+  "screenshot": "build/shots/after.png"
+ },
+ {
+  "press": "SIDE_B"
+ },
+ {
+  "wait_log": "screen off",
+  "timeout": 2
+ },
+ {
+  "wait": 1
+ },
+ {
+  "screenshot": "build/shots/dark.png"
+ },
+ {
+  "tool": "set_rf_signal",
+  "args": {
+   "chip": 1,
+   "on": true,
+   "dbm": -70,
+   "freq_mhz": 446.00625
+  }
+ },
+ {
+  "wait": 3
+ },
+ {
+  "screenshot": "build/shots/dark_rx.png"
+ },
+ {
+  "tool": "set_rf_signal",
+  "args": {
+   "chip": 1,
+   "on": false
+  }
+ },
+ {
+  "wait": 1
+ },
+ {
+  "press": "UP"
+ },
+ {
+  "wait_log": "screen on",
+  "timeout": 2
+ },
+ {
+  "expect_running": true
+ },
+ {
+  "wait": 0.5
+ },
+ {
+  "screenshot": "build/shots/woken.png"
+ },
+ {
+  "press": "EXIT"
+ },
+ {
+  "wait": 0.5
+ },
+ {
+  "expect_log": "scanner bye"
+ },
+ {
+  "expect_running": false
+ },
+ {
+  "expect_stack_free_min": 1024
+ }
+]

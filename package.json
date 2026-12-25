@@ -1,0 +1,125 @@
+{
+  "name": "Smart Scanner",
+  "version": "0.34",
+  "author": "M7HNF",
+  "desc": "Scan memory zones, with two watched channels",
+  "categories": [
+    "radio",
+    "tools"
+  ],
+  "description": "Memory channel scanner for the RT-950 Pro. Scans one zone, several or all, stops when a signal opens the squelch, and shows the channel name, signal strength and the last stations heard. The top row shows ALL or your zones, with the zone being scanned by name. Two watched channels: W (watch) shows activity without stopping the scan, P (priority) takes the receiver to that channel. An FM watched channel on the other band is heard live on the second receiver. Keys: V/M start/stop, MENU hold/resume, # skip, 1-9 and 0 add or remove zones, A/B next zone, * watch this channel (hold *: none), LEFT/RIGHT pick a setting tile, UP/DOWN change it, upper side key: stations heard, lower side key: screen off while it scans. Receive only: never transmits, never changes your channels. Source (GPL v3): https://github.com/M7HNF-Ian/rt950-smart-scanner",
+  "kind": "app",
+  "perms": [
+    "radio"
+  ],
+  "data_kb": 0,
+  "icon": "icon.png",
+  "icon_fg": "#FFFFFF",
+  "icon_bg": "#0A1018",
+  "components": [
+    {
+      "kind": "app",
+      "bin": "build/main.bin"
+    }
+  ],
+  "entries": [
+    {
+      "name": "Smart Scan",
+      "comp": 0,
+      "id": 0,
+      "menu": true,
+      "size": "full"
+    }
+  ],
+  "assets": "build/assets.bin",
+  "settings": [
+    {
+      "key": "resume",
+      "label": "Resume",
+      "type": "int",
+      "min": 0,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "key": "hang",
+      "label": "Delay ms",
+      "type": "int",
+      "min": 500,
+      "max": 10000,
+      "default": 2000
+    },
+    {
+      "key": "airwait",
+      "label": "Air wait ms",
+      "type": "int",
+      "min": 0,
+      "max": 1200,
+      "default": 0
+    },
+    {
+      "key": "alert",
+      "label": "Alert",
+      "type": "int",
+      "min": 0,
+      "max": 3,
+      "default": 1
+    },
+    {
+      "key": "tone",
+      "label": "Tone squelch",
+      "type": "int",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "key": "zones",
+      "label": "Zones mask",
+      "type": "int",
+      "min": 0,
+      "max": 1023,
+      "default": 0
+    },
+    {
+      "key": "prio",
+      "label": "Monitor channel",
+      "type": "int",
+      "min": 0,
+      "max": 65535,
+      "default": 65535
+    },
+    {
+      "key": "prio2",
+      "label": "Monitor channel 2",
+      "type": "int",
+      "min": 0,
+      "max": 65535,
+      "default": 65535
+    },
+    {
+      "key": "pmode",
+      "label": "Monitor mode",
+      "type": "int",
+      "min": 0,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "key": "mode1",
+      "label": "Monitor 1 mode",
+      "type": "int",
+      "min": 0,
+      "max": 3,
+      "default": 3
+    },
+    {
+      "key": "mode2",
+      "label": "Monitor 2 mode",
+      "type": "int",
+      "min": 0,
+      "max": 3,
+      "default": 3
+    }
+  ]
+}
