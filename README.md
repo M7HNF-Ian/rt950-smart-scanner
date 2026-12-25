@@ -1,6 +1,6 @@
 # Smart Scanner for the RT-950 Pro (CEC Dock)
 
-![Signal](screenshots/1-signal.png) ![Zones](screenshots/3-zones.png) ![Watch and priority](screenshots/4-watch-priority.png)
+![Signal](screenshots/1-signal-scope.png) ![Zones](screenshots/3-zones.png) ![Watch and priority](screenshots/4-watch-priority.png)
 
 A memory channel scanner for the Radtel RT-950 Pro running CEC Dock. By M7HNF.
 
