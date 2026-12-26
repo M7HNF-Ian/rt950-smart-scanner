@@ -8,6 +8,7 @@
  */
 #include "cec_sdk.h"
 #include "cecscan.h"
+#include "lang.h"
 
 #define ZCH     99                     /* channels per zone */
 #define MAXCH   600                    /* entries in the scan list (several zones) */
@@ -18,6 +19,8 @@ static cec_scan_ch_t s_list[MAXCH];
 static uint16_t s_idx[MAXCH];          /* absolute channel index of each list entry, 0xFFFF = demo entry */
 static int s_n, s_zone = -1;
 static char s_zname[16];
+static uint8_t s_lang;                  /* 0 English, 1 Italiano, 2 Deutsch, 3 Espanol (lang.h) */
+#define TX(id) (LANG[s_lang][id])
 static bool s_run, s_demo;
 static int s_sql = 4;                  /* squelch level 1..9: a signal must be s_sql * 3 dB above the channel's noise */
 #define SQL_DB (s_sql * 3)
@@ -155,13 +158,13 @@ static void load_list(void)
         if (s_n > n0) { nz++; last = z; }
     }
     s_demo = false;
-    if (nz == 1) { s_zone = last; radio->zone_label(last, s_zname); if (!s_zname[0]) dk_sprintf(s_zname, sizeof s_zname, "Zone %d", last + 1); }
+    if (nz == 1) { s_zone = last; radio->zone_label(last, s_zname); if (!s_zname[0]) dk_sprintf(s_zname, sizeof s_zname, TX(S_ZONE), last + 1); }
     else if (nz > 1) dk_sprintf(s_zname, sizeof s_zname, "%d zones", nz);
     if (!s_n) {
         static const uint32_t DEMO[] = { 14550000u, 14572500u, 44600625u, 44603125u, 11830000u, 11857500u };
         s_n = (int)(sizeof DEMO / sizeof DEMO[0]);
         for (int i = 0; i < s_n; i++) { s_list[i].f10 = DEMO[i]; s_list[i].flags = 0; s_idx[i] = 0xFFFF; }
-        s_demo = true; s_zone = 0; dk_sprintf(s_zname, sizeof s_zname, "Demo list");
+        s_demo = true; s_zone = 0; dk_sprintf(s_zname, sizeof s_zname, "%s", TX(S_DEMOLIST));
     }
     s_all_am = s_n > 0; for (int i = 0; i < s_n; i++) if (!is_am(s_list[i].f10)) { s_all_am = false; break; }
     /* the monitored channel belongs to a zone that is not scanned: add it at the end, so that it is still checked */
@@ -225,7 +228,7 @@ static void zone_text(char *v, int n)
 {
     if (s_demo) { dk_sprintf(v, n, "DEMO"); return; }
     int nz = 0; for (int z = 0; z < 10; z++) nz += (s_zmask >> z) & 1;
-    if (s_zmask == used_mask() && nz > 1) { dk_sprintf(v, n, "ALL"); return; }
+    if (s_zmask == used_mask() && nz > 1) { dk_sprintf(v, n, "%s", TX(S_ALL)); return; }
     if (nz > 3) { dk_sprintf(v, n, "%d Z", nz); return; }
     int k = 0; v[0] = 0;
     for (int z = 0; z < 10; z++) if ((s_zmask >> z) & 1) k += dk_sprintf(v + k, n - k, "%s%d", k ? "+" : (nz == 1 ? "Z" : ""), z + 1);
@@ -343,7 +346,7 @@ static void heard_sort(void)
 #define C_RED   RGB565(226, 76, 70)
 #define C_ORNG  RGB565(232, 96, 40)
 
-static cec_font_t F_S11, F_S14, F_S20, F_M11, F_M16, F_M26, F_BIG, F_NAME;
+static cec_font_t F_S11, F_S14, F_S20, F_M11, F_M16, F_M26, F_BIG, F_NAME, F_L11, F_L14;
 static bool s_fonts, s_big, s_nfont;
 
 enum { T_SQL, T_RESUME, T_HANG, T_ZONE, T_PRIO, T_TONE, T_ALERT, T_SKIP, T_N };
@@ -380,13 +383,21 @@ static uint16_t s_air_wait = 0;
 #define AIR_DEEP 800
 #define AIR_MARGIN 150
 #define CROSS_WAIT 500
+/* FM (0.35): a weak station opens the radio's squelch later than a strong one, often after the 120 ms look, and was scanned past
+   (PMR, Ian 26 Dec). As on airband: each channel gets FM_DEEP every 4th pass, and a channel that opened late gets its time + FM_MARGIN. */
+#define FM_DEEP 400
+#define FM_MARGIN 80
 static bool s_cross;                   /* the last retune changed AM / FM or the receiver chip */
 static uint32_t s_prev_f;
 static uint16_t s_sq_ms;               /* tune -> squelch open on this channel, 0 = not (yet) opened */
 static uint16_t settle_of(uint32_t f10)
 {
     if (!is_am(f10)) {
-        if (!s_cross) return s_settle;
+        if (!s_cross) {
+            int q = cur_pos(); if (q >= s_n) return s_settle;
+            if (s_late[q]) { int w = s_late[q] * 10 + FM_MARGIN; return (uint16_t)(w < s_settle ? s_settle : w); }
+            return (((uint32_t)q + s_pass) & 3) ? s_settle : FM_DEEP;
+        }
         int q = cur_pos();                                      /* from airband to FM or to the other receiver chip: the squelch needs longer */
         return (uint16_t)(q < s_n && s_late[q] ? s_late[q] * 10 + AIR_MARGIN : CROSS_WAIT);
     }
@@ -400,7 +411,10 @@ static bool streq(const char *a, const char *b) { while (*a && *a == *b) { a++; 
 static int font_h(int id) { static const uint8_t H[8] = { 11, 14, 20, 11, 16, 26, 46, 32 }; return H[id]; }
 static const cec_font_t *fnt(int id)
 {
-    static const cec_font_t *const T[8] = { &F_S11, &F_S14, &F_S20, &F_M11, &F_M16, &F_M26, &F_BIG, &F_NAME }; return T[id];
+    static const cec_font_t *const T[8] = { &F_S11, &F_S14, &F_S20, &F_M11, &F_M16, &F_M26, &F_BIG, &F_NAME };
+    if (s_lang && id == CEC_FONT_S11) return &F_L11;                 /* other languages: the same sizes with the accented letters */
+    if (s_lang && id == CEC_FONT_S14) return &F_L14;
+    return T[id];
 }
 #define F_IDBIG 6
 #define F_IDNAME 7
@@ -469,19 +483,19 @@ static void tile_val(int t, char *v, int n, char *l, int nl, uint16_t *bar, int 
 {
     *dots = -1;
     switch (t) {
-    case T_SQL: dk_sprintf(v, n, "%d", s_sql); dk_sprintf(l, nl, "SQUELCH"); *bar = C_CYAN; *dots = s_sql; break;
-    case T_RESUME: dk_sprintf(v, n, "%s", s_resume == CEC_SCAN_RESUME_CARRIER ? "CARR" : s_resume == CEC_SCAN_RESUME_TIME ? "TIME" : "HOLD");
-                   dk_sprintf(l, nl, "RESUME"); *bar = C_AMB; break;
-    case T_HANG: dk_sprintf(v, n, "%u.%us", s_hang / 1000, (s_hang % 1000) / 100); dk_sprintf(l, nl, "DELAY"); *bar = C_AMB; break;
-    case T_ZONE: zone_text(v, n); dk_sprintf(l, nl, "ZONES"); *bar = C_PURP; break;
-    case T_PRIO: { static const char *const M[3] = { "MON OFF", "WATCH", "PRIORITY" };
-                   if (s_mon[0].idx == 0xFFFF) dk_sprintf(v, n, "* set"); else { prio_name(v, n); if (n > 7) v[6] = 0; }
-                   dk_sprintf(l, nl, "%s", s_mon[1].idx != 0xFFFF ? "MONITORS" : M[s_mon[0].mode]); *bar = s_mon[0].mode == 2 || s_mon[1].mode == 2 ? C_RED : C_AMB; } break;
-    case T_TONE: if (s_all_am) { if (s_air_wait) dk_sprintf(v, n, "%u", s_air_wait); else dk_sprintf(v, n, "AUTO"); dk_sprintf(l, nl, "AIR WAIT"); *bar = C_TEAL; break; }
-                 dk_sprintf(v, n, s_tone ? "ON" : "OFF"); dk_sprintf(l, nl, "TONE SQL"); *bar = C_TEAL; break;
-    case T_ALERT: { static const char *const A[4] = { "OFF", "SCRN", "BEEP", "BOTH" }; dk_sprintf(v, n, "%s", A[s_alert & 3]); }
-                  dk_sprintf(l, nl, "ALERT"); *bar = C_RX; break;
-    default: dk_sprintf(v, n, "%d", s_nskip); dk_sprintf(l, nl, "SKIPPED"); *bar = C_RED; break;
+    case T_SQL: dk_sprintf(v, n, "%d", s_sql); dk_sprintf(l, nl, "%s", TX(S_SQUELCH)); *bar = C_CYAN; *dots = s_sql; break;
+    case T_RESUME: dk_sprintf(v, n, "%s", TX(s_resume == CEC_SCAN_RESUME_CARRIER ? S_CARR : s_resume == CEC_SCAN_RESUME_TIME ? S_TIME : S_HOLDV));
+                   dk_sprintf(l, nl, "%s", TX(S_RESUME)); *bar = C_AMB; break;
+    case T_HANG: dk_sprintf(v, n, "%u.%us", s_hang / 1000, (s_hang % 1000) / 100); dk_sprintf(l, nl, "%s", TX(S_DELAY)); *bar = C_AMB; break;
+    case T_ZONE: zone_text(v, n); dk_sprintf(l, nl, "%s", TX(S_ZONES)); *bar = C_PURP; break;
+    case T_PRIO: { const char *const M[3] = { TX(S_MONOFF), TX(S_WATCH), TX(S_PRIORITY) };
+                   if (s_mon[0].idx == 0xFFFF) dk_sprintf(v, n, "%s", TX(S_SET)); else { prio_name(v, n); if (n > 7) v[6] = 0; }
+                   dk_sprintf(l, nl, "%s", s_mon[1].idx != 0xFFFF ? TX(S_MONITORS) : M[s_mon[0].mode]); *bar = s_mon[0].mode == 2 || s_mon[1].mode == 2 ? C_RED : C_AMB; } break;
+    case T_TONE: if (s_all_am) { if (s_air_wait) dk_sprintf(v, n, "%u", s_air_wait); else dk_sprintf(v, n, "%s", TX(S_AUTO)); dk_sprintf(l, nl, "%s", TX(S_AIRWAIT)); *bar = C_TEAL; break; }
+                 dk_sprintf(v, n, "%s", TX(s_tone ? S_ON : S_OFF)); dk_sprintf(l, nl, "%s", TX(S_TONESQL)); *bar = C_TEAL; break;
+    case T_ALERT: dk_sprintf(v, n, "%s", TX(S_A_OFF + (s_alert & 3)));
+                  dk_sprintf(l, nl, "%s", TX(S_ALERT)); *bar = C_RX; break;
+    default: dk_sprintf(v, n, "%d", s_nskip); dk_sprintf(l, nl, "%s", TX(S_SKIPPED)); *bar = C_RED; break;
     }
 }
 
@@ -504,9 +518,9 @@ static void draw_tile(int t, bool force)
 static void age_txt(uint32_t ms_ago, char *out, int n)
 {
     uint32_t a = ms_ago / 1000u;
-    if (a < 60) dk_sprintf(out, n, "%lus ago", (unsigned long)a);
-    else if (a < 3600) dk_sprintf(out, n, "%lum ago", (unsigned long)(a / 60));
-    else dk_sprintf(out, n, "%luh ago", (unsigned long)(a / 3600));
+    if (a < 60) dk_sprintf(out, n, TX(S_AGE_S), (unsigned long)a);
+    else if (a < 3600) dk_sprintf(out, n, TX(S_AGE_M), (unsigned long)(a / 60));
+    else dk_sprintf(out, n, TX(S_AGE_H), (unsigned long)(a / 3600));
 }
 
 static void tone_txt(uint16_t t, bool dcs, char *out, int n)
@@ -515,16 +529,17 @@ static void tone_txt(uint16_t t, bool dcs, char *out, int n)
     else if (dcs) dk_sprintf(out, n, " DCS %u", t);
     else dk_sprintf(out, n, " T %u.%u", t / 10, t % 10);
 }
-static void chan_info(int pos, char *out, int n)
+static bool chan_info(int pos, char *out, int n)        /* true for a repeater channel */
 {
-    if (pos < 0 || pos >= s_n || s_idx[pos] == 0xFFFF) { dk_sprintf(out, n, "demo channel"); return; }
+    if (pos < 0 || pos >= s_n || s_idx[pos] == 0xFFFF) { dk_sprintf(out, n, "%s", TX(S_DEMOCH)); return false; }
     cec_ch_t c;
-    if (radio->ch_read(s_idx[pos], &c) != 0) { out[0] = 0; return; }
+    if (radio->ch_read(s_idx[pos], &c) != 0) { out[0] = 0; return false; }
     char tn[16]; tone_txt(c.tx_tone, (c.r15 & 0x80) != 0, tn, sizeof tn);
     int32_t sh = (int32_t)c.tx_f10 - (int32_t)c.rx_f10;
-    if (sh == 0 || !c.tx_f10) { dk_sprintf(out, n, "simplex%s", tn); return; }
+    if (sh == 0 || !c.tx_f10) { dk_sprintf(out, n, "simplex%s", tn); return false; }
     uint32_t a = (uint32_t)(sh < 0 ? -sh : sh) / 1000u;     /* 10 kHz units */
-    dk_sprintf(out, n, "rpt %c%lu.%02lu MHz%s", sh < 0 ? '-' : '+', (unsigned long)(a / 100), (unsigned long)(a % 100), tn);
+    dk_sprintf(out, n, "%s %c%lu.%02lu MHz%s", TX(S_RPT), sh < 0 ? '-' : '+', (unsigned long)(a / 100), (unsigned long)(a % 100), tn);
+    return true;
 }
 
 #define ROW_Y(r) (152 + (r) * 46)
@@ -545,13 +560,14 @@ static void draw_mon(int row, int k, uint32_t now, bool full)
     char st[16], nm[16], b[48];
     /* how it is watched now: LIVE all the time, TURNS = the scan looks in now and then, WAIT = not at the moment, OFF = switched off */
     bool still = !s_run || s_scan.state == CEC_SCAN_PAUSED, here = p == cur_pos() && (still || s_scan.state == CEC_SCAN_HOLDING);
-    const char *how = !m->mode ? "OFF" : m->dual ? (s_dual == 3 ? "LIVE" : "WAIT") : here ? "LIVE" : still ? "WAIT" : "TURNS";
-    uint16_t hc = act ? C_RX : how[0] == 'L' ? C_CYAN : how[0] == 'T' ? C_AMB : C_DIMS;        /* green only with a signal */
+    int hw = !m->mode ? S_ROWOFF : m->dual ? (s_dual == 3 ? S_LIVE : S_WAIT) : here ? S_LIVE : still ? S_WAIT : S_TURNS;
+    const char *how = TX(hw);
+    uint16_t hc = act ? C_RX : hw == S_LIVE ? C_CYAN : hw == S_TURNS ? C_AMB : C_DIMS;        /* green only with a signal */
     if (!m->mode) st[0] = 0;
-    else if (s_dual_ok && m->dual && s_dual != 3) dk_sprintf(st, sizeof st, "setting up");
-    else if (!m->dual && still && !here) dk_sprintf(st, sizeof st, is_am(s_list[p].f10) ? "scan only" : "same chip");        /* stopped on a channel that needs its receiver */
-    else if (!m->chk) dk_sprintf(st, sizeof st, "not checked");
-    else if (act) dk_sprintf(st, sizeof st, "ACTIVE");
+    else if (s_dual_ok && m->dual && s_dual != 3) dk_sprintf(st, sizeof st, "%s", TX(S_SETUP));
+    else if (!m->dual && still && !here) dk_sprintf(st, sizeof st, "%s", TX(is_am(s_list[p].f10) ? S_SCANONLY : S_SAMECHIP));        /* stopped on a channel that needs its receiver */
+    else if (!m->chk) dk_sprintf(st, sizeof st, "%s", TX(S_NOTCHK));
+    else if (act) dk_sprintf(st, sizeof st, "%s", TX(S_ACTIVE));
     else if (m->t) age_txt(now - m->t, st, sizeof st);
     else dk_sprintf(st, sizeof st, "%d dBm", m->db);
     name_of(p, nm, sizeof nm);
@@ -578,8 +594,8 @@ static void draw_prev(int row, int h, uint32_t now, bool full)
     else dk_sprintf(b, sizeof b, "-%d", h);
     if (fd_same(id, b) && !full) return;
     gfx->fill(y, 0, 240, 40, C_BG);
-    if (!have) { if (row == 1) txt(CEC_FONT_S14, y + 10, 8, "Earlier hits show here", C_MUTE, C_BG); return; }
-    int x = pill(y, 6, CEC_FONT_S11, "PREV", C_TXT, C_DIMS, C_BG) + 6;
+    if (!have) { if (row == 1) txt(CEC_FONT_S14, y + 10, 8, TX(S_EARLIER), C_MUTE, C_BG); return; }
+    int x = pill(y, 6, CEC_FONT_S11, TX(S_PREV), C_TXT, C_DIMS, C_BG) + 6;
     if (x < 52) x = 52;
     tick_meter(y + 22, s_heard[h].peak, true, false);
     row_text(y, x, nm, s_heard[h].f10, ag, C_TXT, C_MUTE, C_MUTE);
@@ -652,16 +668,16 @@ static void draw_page(bool full)
         gfx->clear(C_BG);
         bar_draw();
         for (int i = 0; i < FD_N; i++) s_fd[i][0] = 1;
-        txt(CEC_FONT_S11, 306, 8, "MENU go to", C_MUTE, C_BG);
-        txt(CEC_FONT_S11, 306, 120 - tw(CEC_FONT_S11, "hold # clear") / 2, "hold # clear", C_MUTE, C_BG);
-        txt(CEC_FONT_S11, 306, 232 - tw(CEC_FONT_S11, "EXIT back"), "EXIT back", C_MUTE, C_BG);
+        txt(CEC_FONT_S11, 306, 8, TX(S_MENUGO), C_MUTE, C_BG);
+        txt(CEC_FONT_S11, 306, 120 - tw(CEC_FONT_S11, TX(S_HOLDCLR)) / 2, TX(S_HOLDCLR), C_MUTE, C_BG);
+        txt(CEC_FONT_S11, 306, 232 - tw(CEC_FONT_S11, TX(S_EXITBACK)), TX(S_EXITBACK), C_MUTE, C_BG);
     }
-    const char *st = !s_run ? "STOP" : s_open_t ? "SIGNAL" : s_scan.state == CEC_SCAN_PAUSED ? "PAUSE" : s_scan.state == CEC_SCAN_HOLDING ? "HOLD" : "SCAN";
+    const char *st = TX(!s_run ? S_STOP : s_open_t ? S_SIGNAL : s_scan.state == CEC_SCAN_PAUSED ? S_PAUSE : s_scan.state == CEC_SCAN_HOLDING ? S_HOLD : S_SCAN);
     dk_sprintf(b, sizeof b, "%d|%s", s_nheard, st);
     if (!fd_same(HROWS, b) || full) {
         gfx->fill(22, 0, 240, 23, C_BG);
-        int x = pill(23, 6, CEC_FONT_S14, "HEARD", C_TXT, C_PURP, C_BG) + 8;
-        dk_sprintf(b, sizeof b, "%d station%s", s_nheard, s_nheard == 1 ? "" : "s");
+        int x = pill(23, 6, CEC_FONT_S14, TX(S_HEARD), C_TXT, C_PURP, C_BG) + 8;
+        dk_sprintf(b, sizeof b, TX(s_nheard == 1 ? S_STATION1 : S_STATIONS), s_nheard);
         txt(CEC_FONT_S14, 26, x, b, C_MUTE, C_BG);
         pill(23, 236 - tw(CEC_FONT_S14, st) - 12, CEC_FONT_S14, st, s_run ? C_BG : C_TXT, !s_run ? C_DIMS : s_open_t ? C_RX : s_scan.state == CEC_SCAN_SCANNING ? C_CYAN : C_AMB, C_BG);
     }
@@ -674,11 +690,11 @@ static void draw_page(bool full)
         if (i >= s_nheard) {
             if (fd_same(r, "-") && !full) continue;
             gfx->fill(y, 0, 240, 28, C_BG);
-            if (!s_nheard && r == 3) txt(CEC_FONT_S14, y + 6, 120 - tw(CEC_FONT_S14, "Nothing heard yet") / 2, "Nothing heard yet", C_MUTE, C_BG);
+            if (!s_nheard && r == 3) txt(CEC_FONT_S14, y + 6, 120 - tw(CEC_FONT_S14, TX(S_NOTHING)) / 2, TX(S_NOTHING), C_MUTE, C_BG);
             continue;
         }
         bool on = now - h->t < 1000; uint16_t bg = i == sel ? C_CARD : C_BG;
-        if (on) dk_sprintf(ag, sizeof ag, "now"); else age_txt(now - h->t, ag, sizeof ag);
+        if (on) dk_sprintf(ag, sizeof ag, "%s", TX(S_NOW)); else age_txt(now - h->t, ag, sizeof ag);
         s_reading(h->peak, sr, sizeof sr);
         dk_sprintf(b, sizeof b, "%u|%lu|%s|%s|%u|%d", h->id, (unsigned long)h->f10, ag, sr, h->count, i == sel);
         if (fd_same(r, b) && !full) continue;
@@ -692,8 +708,8 @@ static void draw_page(bool full)
     b[0] = 0;
     if (s_nheard) {
         char c1[8], c2[8]; clock_txt(now - s_heard[sel].first, c1, sizeof c1); clock_txt(now - s_heard[sel].t, c2, sizeof c2);
-        if (c1[0]) dk_sprintf(b, sizeof b, "First heard %s, last %s", c1, c2);
-        else { char a1[12]; age_txt(now - s_heard[sel].first, a1, sizeof a1); dk_sprintf(b, sizeof b, "First heard %s", a1); }
+        if (c1[0]) dk_sprintf(b, sizeof b, TX(S_FIRSTLAST), c1, c2);
+        else { char a1[12]; age_txt(now - s_heard[sel].first, a1, sizeof a1); dk_sprintf(b, sizeof b, TX(S_FIRST), a1); }
     }
     if (!fd_same(HROWS + 1, b) || full) { gfx->fill(280, 0, 240, 18, C_BG); txt(CEC_FONT_S14, 282, 8, b, C_TXT, C_BG); }
 }
@@ -735,7 +751,7 @@ static void draw_all(bool full)
     }
 
     /* row 1: state pill + zone pills */
-    const char *st = !s_run ? "STOP" : hit ? "SIGNAL" : s_scan.state == CEC_SCAN_PAUSED ? "PAUSE" : s_scan.state == CEC_SCAN_HOLDING ? "HOLD" : "SCAN";
+    const char *st = TX(!s_run ? S_STOP : hit ? S_SIGNAL : s_scan.state == CEC_SCAN_PAUSED ? S_PAUSE : s_scan.state == CEC_SCAN_HOLDING ? S_HOLD : S_SCAN);
     uint16_t pc = !s_run ? C_DIMS : hit ? C_RX : s_scan.state == CEC_SCAN_SCANNING ? C_CYAN : C_AMB;
     int cz = -1;                                            /* the zone of the channel tuned now: its name is shown */
     { int cp = cur_pos(); if (!s_demo && cp >= 0 && cp < s_n && s_idx[cp] != 0xFFFF && s_idx[cp] / ZCH < 10) cz = s_idx[cp] / ZCH; }
@@ -754,13 +770,13 @@ static void draw_all(bool full)
                 zl[z][0] = 0;
                 if (!s_zused[z]) continue;
                 nused++;
-                radio->zone_label(z, zl[z]); if (!zl[z][0]) dk_sprintf(zl[z], sizeof zl[z], "Zone %d", z + 1);
+                radio->zone_label(z, zl[z]); if (!zl[z][0]) dk_sprintf(zl[z], sizeof zl[z], TX(S_ZONE), z + 1);
                 need += tw(CEC_FONT_S14, zl[z]) + 16;
             }
             if (cz >= 0 && (!s_zused[cz] || !((s_zmask >> cz) & 1))) cz = -1;
             bool all = nused > 1 && s_zmask == used_mask();
             if (all) {
-                x = pill(23, x, CEC_FONT_S14, "ALL", C_TXT, C_PURP, C_BG) + 4;
+                x = pill(23, x, CEC_FONT_S14, TX(S_ALL), C_TXT, C_PURP, C_BG) + 4;
                 if (cz >= 0) {
                     int k = (int)strlen(zl[cz]); while (k > 1 && tw(CEC_FONT_S14, zl[cz]) > 234 - x - 12) zl[cz][--k] = 0;
                     pill(23, x, CEC_FONT_S14, zl[cz], C_TXT, C_EDGE, C_BG);
@@ -818,7 +834,7 @@ static void draw_all(bool full)
         }
     }
     /* scan progress widget (where the Basic Skin shows the step scale) */
-    if (pos < s_nbase) dk_sprintf(b, sizeof b, "%d/%d", pos + 1, s_nbase); else dk_sprintf(b, sizeof b, "no scan");
+    if (pos < s_nbase) dk_sprintf(b, sizeof b, "%d/%d", pos + 1, s_nbase); else dk_sprintf(b, sizeof b, "%s", TX(S_NOSCAN));
     if (!s_aud && (!fd_same(FD_PROG, b) || full)) {
         gfx->fill(48, AX - 1, AW + 4, 50, C_BG);
         gfx->fill(66, 180, 52, 1, C_CYAN);
@@ -831,18 +847,18 @@ static void draw_all(bool full)
     /* mode and channel; beside them the repeater shift and tone of the channel listened to, else the latest hit */
     char nmz[30];
     if (s_idx[pos] != 0xFFFF) dk_sprintf(nm, sizeof nm, "CH %d", s_idx[pos] % 99 + 1); else dk_sprintf(nm, sizeof nm, "Demo %d", pos + 1);
-    if (s_zline >= 0) { char zn[14]; radio->zone_label(s_zline, zn); if (!zn[0]) dk_sprintf(zn, sizeof zn, "Zone %d", s_zline + 1); dk_sprintf(nmz, sizeof nmz, "%s %s", zn, nm); }
+    if (s_zline >= 0) { char zn[14]; radio->zone_label(s_zline, zn); if (!zn[0]) dk_sprintf(zn, sizeof zn, TX(S_ZONE), s_zline + 1); dk_sprintf(nmz, sizeof nmz, "%s %s", zn, nm); }
     else dk_sprintf(nmz, sizeof nmz, "%s", nm);
     char rt[36]; rt[0] = 0;
     bool still = hit || !s_run || s_scan.state == CEC_SCAN_PAUSED;
-    if (still && !is_am(f10)) { chan_info(pos, rt, sizeof rt); if (strncmp(rt, "rpt", 3)) rt[0] = 0; }
-    if (!rt[0] && s_nheard && !hit) { char ag[12]; age_txt(now - s_heard[0].t, ag, sizeof ag); dk_sprintf(rt, sizeof rt, "last %s %s", s_heard[0].name, ag); }
+    if (still && !is_am(f10)) { if (!chan_info(pos, rt, sizeof rt)) rt[0] = 0; }
+    if (!rt[0] && s_nheard && !hit) { char ag[12]; age_txt(now - s_heard[0].t, ag, sizeof ag); dk_sprintf(rt, sizeof rt, TX(S_LAST), s_heard[0].name, ag); }
     dk_sprintf(b, sizeof b, "%d|%s|%d|%s", is_am(f10), nmz, hit, rt);
     if (!fd_same(FD_NAME, b) || full) {
         gfx->fill(100, 0, 240, 20, C_BG);
         int x = pill(100, 6, CEC_FONT_S14, is_am(f10) ? "AM" : "FM", C_TXT, C_TEAL, C_BG) + 6;
         x = txt(CEC_FONT_S14, 103, x, nmz, C_TXT, C_BG) + 8;
-        int k = (int)strlen(rt); while (k > 1 && tw(CEC_FONT_S14, rt) > 236 - x) rt[--k] = 0;
+        int k = (int)strlen(rt); while (k > 1 && tw(CEC_FONT_S14, rt) > 236 - x) { rt[--k] = 0; while (k > 1 && ((uint8_t)rt[k - 1] & 0xC0) == 0x80) rt[--k] = 0; if (k > 1 && (uint8_t)rt[k - 1] >= 0xC0) rt[--k] = 0; }
         txt(CEC_FONT_S14, 103, 236 - tw(CEC_FONT_S14, rt), rt, C_MUTE, C_BG);
     }
 
@@ -1071,8 +1087,10 @@ static void on_key(uint8_t type, uint8_t key)
     }
     if (type == EV_PRESS && key == K_SIDE_B) {             /* screen off while scanning and listening */
         s_dark = true; dk_log("screen off");
-        gfx->clear(C_BG); gfx->text_c(150, "SCREEN OFF", oem_of(CEC_FONT_S14), C_BG, C_TXT);
-        gfx->text_c(172, "ANY KEY WAKES", oem_of(CEC_FONT_S11), C_BG, C_TXT);
+        gfx->clear(C_BG);
+        if (s_lang) { txt(CEC_FONT_S14, 150, 120 - tw(CEC_FONT_S14, TX(S_SCREENOFF)) / 2, TX(S_SCREENOFF), C_TXT, C_BG);
+                      txt(CEC_FONT_S11, 172, 120 - tw(CEC_FONT_S11, TX(S_ANYKEY)) / 2, TX(S_ANYKEY), C_TXT, C_BG); }
+        else { gfx->text_c(150, "SCREEN OFF", oem_of(CEC_FONT_S14), C_BG, C_TXT); gfx->text_c(172, "ANY KEY WAKES", oem_of(CEC_FONT_S11), C_BG, C_TXT); }
         return;
     }
     if (s_page && page_key(type, key)) return;
@@ -1245,6 +1263,8 @@ static void on_tick(void)
         bool am = is_am(cec_scan_freq(&s_scan));
         if (s_conf >= CONFIRM && !s_latch) {
             s_latch = true;
+            if (!am && !s_cross && s_run && s_scan.state == CEC_SCAN_SCANNING && pos < s_n && s_sq_ms + 30 >= s_settle && s_sq_ms < 1200 &&
+                s_sq_ms / 10 > s_late[pos]) { s_late[pos] = (uint8_t)(s_sq_ms / 10); dk_log("learn fm pos %d %u ms", pos, s_sq_ms); }   /* a late FM opener */
             if ((am || s_cross) && s_run && s_scan.state == CEC_SCAN_SCANNING) {
                 if (pos < s_n && s_sq_ms < 1200 && s_sq_ms / 10 > s_late[pos]) { s_late[pos] = (uint8_t)(s_sq_ms / 10); dk_log("learn pos %d %u ms", pos, s_sq_ms); }
                 s_scan.cfg.settle_ms = 0;                      /* open: stop now, no need to wait the rest */
@@ -1401,7 +1421,9 @@ const void *dock_main(int entry)
               font->open_std(&F_M26, CEC_FONT_M26);
     s_big = font && font->open_asset(&F_BIG, ASSET_BIG_OFF);
     s_nfont = font && font->open_asset(&F_NAME, ASSET_NAME_OFF);
-    dk_log("fonts %s big %d", s_fonts ? "std" : "oem", s_big);
+    { int32_t lg = load1("lang", 0);                         /* other languages need the accented fonts, else English */
+      if (s_fonts && lg >= 1 && lg <= 3 && font->open_asset(&F_L11, ASSET_L11_OFF) && font->open_asset(&F_L14, ASSET_L14_OFF)) s_lang = (uint8_t)lg; }
+    dk_log("fonts %s big %d lang %d", s_fonts ? "std" : "oem", s_big, s_lang);
     radio->rx_off();
     if (audio) audio->rx_direct(RXD_NORMAL);
     { cec_radio_info_t ri; memset(&ri, 0, sizeof ri); radio->radio_info(&ri); s_slot = ri.cur > 2 ? 0 : ri.cur; }

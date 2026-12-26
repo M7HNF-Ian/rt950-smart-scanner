@@ -1,6 +1,8 @@
 # Smart Scanner for the RT-950 Pro (CEC Dock)
 
-![Signal](screenshots/1-signal-scope.png) ![Zones](screenshots/3-zones.png) ![Watch and priority](screenshots/4-watch-priority.png)
+![Signal](screenshots/1-signal-scope.png) ![Zones](screenshots/3-zones.png) ![Watch and priority](screenshots/4-watch-priority.png) ![Deutsch](screenshots/6-deutsch.png)
+
+Version 0.35 (beta).
 
 A memory channel scanner for the Radtel RT-950 Pro running CEC Dock. By M7HNF.
 
@@ -9,6 +11,11 @@ It scans your memory zones, stops when a signal opens the squelch, and shows the
 **Receive only.** It never transmits and never changes your channels.
 
 **Needs:** CEC Dock 1.9 or later.
+
+## New in 0.35
+
+- **Weak FM signals are caught.** Before, the scanner listened to each FM channel for only 120 ms. A weak station opens the radio's squelch more slowly than that, so the scan went past it (found scanning PMR). Now every channel gets a longer look (400 ms) every fourth pass, and a channel that opened late is given that much time on every pass from then on. A pass takes about a third longer.
+- **Languages:** English, Italiano, Deutsch and Español. Choose in System Settings → Apps → Smart Scanner → Language, then start the app again (see below).
 
 ## Install
 
@@ -84,11 +91,21 @@ The lower side key blanks the screen while scanning and listening carry on, whic
 
 The Dock has no "backlight off" call, so the backlight itself goes out at the radio's own backlight timer.
 
+## Language
+
+System Settings → Apps → Smart Scanner → **Language**: English, Italiano, Deutsch or Espanol. Start the app again after changing it.
+
+- Everything the app writes is translated: status, tiles, row tags, the stations-heard page and screen off.
+- Channel and zone names come from your radio, so they stay as they are. SQUELCH, AUTO and the W / P letters are the same in every language.
+- The radio's own settings menu can't show ñ, so it reads "Espanol" there. Inside the app it's Español.
+- The translations are new. If a word reads oddly in your language, please say so (see below) and suggest a better one.
+
 ## Good to know
 
 - The app scans only while it's open. Leaving it stops the scan.
 - Channels without the Scan tick in the Manager are left out of the scan, but you can still reach them with the knob.
 - Zone names come from your radio. Give zones short names in the Manager if you want more of them to fit across the top.
+- A weak station may be missed on the first pass or two, until its channel gets its longer look. After that the scanner remembers it.
 - This is a beta. Please report problems and ideas as an issue here, with a photo of the screen if you can.
 
 ## Building it
@@ -96,8 +113,9 @@ The Dock has no "backlight off" call, so the backlight itself goes out at the ra
 1. Put this folder in the CEC Dock SDK's `myapps` folder, for example `CECDockSDK/myapps/smartscan`. The Makefile uses `../../sdk`.
 2. Run `make`. That gives `build/smartscan.cpk`.
 3. `test.json` is the emulator test: run it with the SDK's docktest.
+4. All the on-screen text is in `lang.h`, one table per language. To add a language: add a column of strings, add its name to the `lang` setting in `package.json`, and add any letters it needs to the L11 / L14 fonts in `assets.json`.
 
 ## Licence
 
 - The app is GPL v3, because it's built with the CEC Dock SDK (GPL v3).
-- The Barlow font comes with the SDK, under the SIL Open Font License.
+- The Barlow font comes with the SDK, under the SIL Open Font License. The app carries two small copies of it with the accented letters.
