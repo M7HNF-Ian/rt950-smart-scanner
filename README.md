@@ -2,15 +2,21 @@
 
 ![Signal](screenshots/1-signal-scope.png) ![Zones](screenshots/3-zones.png) ![Watch and priority](screenshots/4-watch-priority.png) ![Deutsch](screenshots/6-deutsch.png)
 
-Version 0.35 (beta).
+Version 0.36 (beta).
 
 A memory channel scanner for the Radtel RT-950 Pro running CEC Dock. By M7HNF.
 
 It scans your memory zones, stops when a signal opens the squelch, and shows the channel name, signal strength and the last stations heard. It can also keep an eye on two channels of your choice while it scans.
 
-**Receive only.** It never transmits and never changes your channels.
+**Receive only.** It never transmits and never edits your channels.
 
 **Needs:** CEC Dock 1.9 or later.
+
+## New in 0.36
+
+- **EXIT now goes back to channel mode.** If you started the app from a memory channel, EXIT put the radio in VFO mode, which was a bug since the first version. Now it goes back to the zone and channel you were on (thanks to DougInCamas for the report).
+- **EXIT on a signal leaves you on that channel.** Press EXIT while the scan is stopped on a signal, or held with MENU, and the radio stays on that memory channel, with its own shift and tones. Press PTT to answer. EXIT while scanning still puts the radio back as it was.
+- **Smaller download.** The accented-letter fonts now hold only the letters the languages need: 49.6 KB instead of 54 KB. The screens look the same.
 
 ## New in 0.35
 
@@ -50,7 +56,7 @@ Start it from the radio's menu: **Smart Scan**.
 | UP / DOWN | Change that tile |
 | Upper side key | The list of stations heard |
 | Lower side key | Screen off (see below) |
-| EXIT | Leave the app |
+| EXIT | Leave the app. Stopped on a signal or held: the radio stays on that channel. Scanning: back as it was |
 
 ## Watched channels: W and P
 
@@ -103,6 +109,8 @@ System Settings → Apps → Smart Scanner → **Language**: English, Italiano, 
 ## Good to know
 
 - The app scans only while it's open. Leaving it stops the scan.
+- Leaving while stopped on a signal or held changes which channel the radio is on, nothing else: the channel itself is never edited.
+- **Airband and dual watch:** with the radio's Dual Watch on (MENU → Radio → Dual Watch), the main screen can miss AM airband: you hear the transmission you left the app on, then nothing. Dual watch keeps switching slots, and the AM squelch needs longer than that to open. That's the radio, not this app: it happens with a channel picked by hand too. Turn Dual Watch off while you listen to airband.
 - Channels without the Scan tick in the Manager are left out of the scan, but you can still reach them with the knob.
 - Zone names come from your radio. Give zones short names in the Manager if you want more of them to fit across the top.
 - A weak station may be missed on the first pass or two, until its channel gets its longer look. After that the scanner remembers it.

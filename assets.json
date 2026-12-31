@@ -23,9 +23,7 @@
    "type": "font",
    "ttf": "../../sdk/fonts/BarlowSemiCondensed-SemiBold.ttf",
    "height": 11,
-   "range": [
-    "0x20-0x7E"
-   ],
+   "range": [],
    "chars": "ÀÁÄÈÉÌÍÑÒÓÖÙÚÜßàáäèéìíñòóöùúü¿¡"
   },
   {
@@ -33,9 +31,7 @@
    "type": "font",
    "ttf": "../../sdk/fonts/BarlowSemiCondensed-SemiBold.ttf",
    "height": 14,
-   "range": [
-    "0x20-0x7E"
-   ],
+   "range": [],
    "chars": "ÀÁÄÈÉÌÍÑÒÓÖÙÚÜßàáäèéìíñòóöùúü¿¡"
   }
  ]

@@ -411,18 +411,34 @@ static bool streq(const char *a, const char *b) { while (*a && *a == *b) { a++; 
 static int font_h(int id) { static const uint8_t H[8] = { 11, 14, 20, 11, 16, 26, 46, 32 }; return H[id]; }
 static const cec_font_t *fnt(int id)
 {
-    static const cec_font_t *const T[8] = { &F_S11, &F_S14, &F_S20, &F_M11, &F_M16, &F_M26, &F_BIG, &F_NAME };
-    if (s_lang && id == CEC_FONT_S11) return &F_L11;                 /* other languages: the same sizes with the accented letters */
-    if (s_lang && id == CEC_FONT_S14) return &F_L14;
-    return T[id];
+    static const cec_font_t *const T[8] = { &F_S11, &F_S14, &F_S20, &F_M11, &F_M16, &F_M26, &F_BIG, &F_NAME }; return T[id];
 }
 #define F_IDBIG 6
 #define F_IDNAME 7
 static int oem_of(int id) { return font_h(id) >= 20 ? FONT24 : font_h(id) >= 16 ? FONT16 : FONT12; }
-static int tw(int fid, const char *s) { if (fid == F_IDNAME) return s_nfont ? font->width(&F_NAME, s) : gfx->text_width(s, FONT24);
+/* Other languages: the accented letters come from the small asset fonts L11 / L14 (only those letters), the rest from the standard
+   fonts, run by run. ASCII-only text takes the plain path. */
+static bool has_utf8(const char *s) { while (*s) if ((uint8_t)*s++ >= 0x80) return true; return false; }
+static int mixed(int fid, int y, int x, const char *s, uint16_t fg, uint16_t bg, bool draw)
+{
+    const cec_font_t *a = fnt(fid), *l = fid == CEC_FONT_S11 ? &F_L11 : &F_L14;
+    char run[56]; int w = 0;
+    while (*s) {
+        bool hi = (uint8_t)*s >= 0x80; int k = 0;
+        while (*s && ((uint8_t)*s >= 0x80) == hi && k < (int)sizeof run - 1) run[k++] = *s++;
+        while (hi && *s && ((uint8_t)*s & 0xC0) == 0x80 && k < (int)sizeof run - 1) run[k++] = *s++;      /* never split a letter */
+        run[k] = 0;
+        if (draw) x = font->text(hi ? l : a, y, x, run, fg, bg); else w += font->width(hi ? l : a, run);
+    }
+    return draw ? x : w;
+}
+#define MIXED(fid, s) (s_lang && s_fonts && ((fid) == CEC_FONT_S11 || (fid) == CEC_FONT_S14) && has_utf8(s))
+static int tw(int fid, const char *s) { if (MIXED(fid, s)) return mixed(fid, 0, 0, s, 0, 0, false);
+    if (fid == F_IDNAME) return s_nfont ? font->width(&F_NAME, s) : gfx->text_width(s, FONT24);
     return (fid == F_IDBIG ? s_big : s_fonts) ? font->width(fnt(fid), s) : gfx->text_width(s, fid == F_IDBIG ? FONT24 : oem_of(fid)); }
 static int txt(int fid, int y, int x, const char *s, uint16_t fg, uint16_t bg)
 {
+    if (MIXED(fid, s)) return mixed(fid, y, x, s, fg, bg, true);
     if (fid == F_IDNAME) return s_nfont ? font->text(&F_NAME, y, x, s, fg, bg) : gfx->text(y + 6, x, s, FONT24, bg, fg);
     if (fid == F_IDBIG && !s_big) return gfx->text(y + 14, x, s, FONT24, bg, fg);
     if (s_fonts) return font->text(fnt(fid), y, x, s, fg, bg);
@@ -1396,15 +1412,30 @@ static void cfg_load(void)
     else { s_zone = -1; next_zone(); }
     dk_log("settings resume %d hang %u air %u alert %d tone %d zones %u", s_resume, s_hang, s_air_wait, s_alert, s_tone, s_zmask);
 }
+/* EXIT while the scan is stopped on a signal (confirmed) or held with MENU: the radio stays on that channel. Else it goes back as it was */
+static int stay_pos(void)
+{
+    if (!s_run || s_prov_t || (s_scan.state != CEC_SCAN_HOLDING && s_scan.state != CEC_SCAN_PAUSED)) return -1;
+    int p = cur_pos();
+    return p >= 0 && p < s_n && s_idx[p] != 0xFFFF ? p : -1;
+}
 static void on_exit(void)
 {
     if (s_aok) scope->af_end();
     if (s_sec) second(false);
     cfg_save();
+    int sp = stay_pos();
     if (s_orig_ok) {                                   /* the slot back as it was: VFO frequency / mode, or its zone and channel */
         radio->vfo_set(s_slot, &s_orig, CEC_VF_VFOMODE | CEC_VF_FREQ | CEC_VF_MOD | CEC_VF_NARROW | CEC_VF_OFFSET | CEC_VF_DIR | CEC_VF_STEP | CEC_VF_RX_TONE);
-        if (s_orig.ch_mode) radio->vfo_set(s_slot, &s_orig, CEC_VF_VFOMODE | CEC_VF_ZONE | CEC_VF_CH);
+        if (s_orig.ch_mode && sp < 0) radio->vfo_set(s_slot, &s_orig, CEC_VF_ZONE | CEC_VF_CH);      /* CEC_VF_CH enters channel mode; with CEC_VF_VFOMODE it fails (-1): before 0.36 the radio stayed in VFO mode */
     }
+    if (sp >= 0) {                                     /* stopped on a signal or held: leave the radio on that memory channel, so its own PTT answers
+                                                          with the channel's shift and tones. Only the selection changes, never a channel */
+        cec_vfo_cfg_t c = s_orig; c.ch_mode = 1; c.zone = (uint8_t)(s_idx[sp] / ZCH); c.ch = (uint16_t)(s_idx[sp] % ZCH);
+        radio->vfo_set(s_slot, &c, CEC_VF_ZONE | CEC_VF_CH);
+    }
+    cec_vfo_cfg_t v;
+    if (radio->vfo_get(s_slot, &v) == 0) dk_log("bye %s ch_mode %d zone %d ch %d f %lu", sp >= 0 ? "stay" : "as before", v.ch_mode, v.zone, v.ch, (unsigned long)v.rx_f10);
 }
 
 static void on_event(uint32_t ev, uint32_t arg) { (void)arg; if (ev == CEC_AE_RESUME) draw_all(true); }
@@ -1434,6 +1465,6 @@ const void *dock_main(int entry)
     cec_scan_pause(&s_scan);
     tune_now();
     draw_all(true);
-    dk_log("scanner start slot %d sql %d ch_mode %d", s_slot, s_sql, s_orig.ch_mode);
+    dk_log("scanner start slot %d sql %d ch_mode %d zone %d ch %d", s_slot, s_sql, s_orig.ch_mode, s_orig.zone, s_orig.ch);
     return &CB;
 }

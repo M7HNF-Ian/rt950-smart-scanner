@@ -1,13 +1,13 @@
 {
  "name": "Smart Scanner",
- "version": "0.35",
+ "version": "0.36",
  "author": "M7HNF",
  "desc": "Scan memory zones, with two watched channels",
  "categories": [
   "radio",
   "tools"
  ],
- "description": "Memory channel scanner for the RT-950 Pro. Scans one zone, several or all, stops when a signal opens the squelch, and shows the channel name, signal strength and the last stations heard. The top row shows ALL or your zones, with the zone being scanned by name. Two watched channels: W (watch) shows activity without stopping the scan, P (priority) takes the receiver to that channel. An FM watched channel on the other band is heard live on the second receiver. Keys: V/M start/stop, MENU hold/resume, # skip, 1-9 and 0 add or remove zones, A/B next zone, * watch this channel (hold *: none), LEFT/RIGHT pick a setting tile, UP/DOWN change it, upper side key: stations heard, lower side key: screen off while it scans. Language: English, Italiano, Deutsch or Espanol in System Settings > Apps. Receive only: never transmits, never changes your channels. Source (GPL v3): https://github.com/M7HNF-Ian/rt950-smart-scanner",
+ "description": "Memory channel scanner for the RT-950 Pro. Scans one zone, several or all, stops when a signal opens the squelch, shows the channel name, signal strength and the last stations heard. Two watched channels: W (watch) shows activity without stopping the scan, P (priority) takes the receiver to that channel. An FM watched channel on the other band is heard live on the second receiver. Keys: V/M start/stop, MENU hold/resume, # skip, 1-9 and 0 add or remove zones, A/B next zone, * watch this channel (hold *: none), LEFT/RIGHT pick a setting tile, UP/DOWN change it, upper side key: stations heard, lower side key: screen off. EXIT while stopped on a signal or held leaves the radio on that channel, ready for its own PTT; while scanning, back as it was. Language: English, Italiano, Deutsch or Espanol in System Settings > Apps. Receive only: the app never transmits and never edits your channels. Source (GPL v3): https://github.com/M7HNF-Ian/rt950-smart-scanner",
  "kind": "app",
  "perms": [
   "radio"
